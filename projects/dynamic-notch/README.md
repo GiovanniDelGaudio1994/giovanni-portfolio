@@ -13,7 +13,7 @@ Con Xcode 26 selezionato e macOS compatibile con quella versione di Xcode:
 open "dist/Dynamic Notch.app"
 ```
 
-L'app compilata ha come requisito minimo macOS 14. La sagoma nera si aggancia alla tacca. Su macOS 26 i controlli interni usano Liquid Glass nativo. Il pulsante con la puntina mantiene il pannello aperto mentre si usano le schede Azioni e Focus. In modalità compatta gli indicatori sono ai lati della fotocamera. Sulle versioni precedenti i controlli hanno uno sfondo traslucido. Dalla barra dei menu si può usare il display con tacca, selezionare quello principale, nascondere il pannello o uscire. Su un display senza tacca il pannello si apre sotto la barra dei menu.
+L'app compilata ha come requisito minimo macOS 14. Il raccordo nero unisce la tacca a un pannello in vetro. Su macOS 26 pannello e controlli usano Liquid Glass nativo. Il pulsante con la puntina mantiene il pannello aperto mentre si usano le schede Azioni e Focus. In modalità compatta gli indicatori sono ai lati della fotocamera. Sulle versioni precedenti i controlli hanno uno sfondo traslucido. Dalla barra dei menu si può usare il display con tacca, selezionare quello principale, nascondere il pannello o uscire. Su un display senza tacca il pannello si apre sotto la barra dei menu.
 
 ## Verifica sul MacBook Pro 16″ M1 Pro
 
@@ -22,3 +22,5 @@ Controllare l'allineamento della notch con e senza display esterno, il permesso 
 ## Raccolta file
 
 Trascina file dal Finder sulla notch per raccogliere collegamenti nella scheda File. Seleziona un nome per mostrarlo nel Finder. Il pulsante meno rimuove il collegamento dalla raccolta. I collegamenti durano fino alla chiusura dell’app.
+
+Il Calendario mostra la settimana, consente di sfogliare le date e tornare a oggi. Crono permette di avviare, mettere in pausa e azzerare il conteggio anche dopo aver richiuso e riaperto la notch.

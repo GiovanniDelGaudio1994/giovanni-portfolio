@@ -147,7 +147,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
         let compactWidth = inset > 0 ? notchWidth + 86 : 122
-        let width = min(screen.frame.width, expanded ? max(362, compactWidth) : compactWidth)
+        let width = min(screen.frame.width, expanded ? max(422, compactWidth) : compactWidth)
         let height = expanded ? max(30, inset + 9) + 128 : max(30, inset + 9)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
@@ -256,10 +256,13 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
 struct NotchView: View {
     @ObservedObject var model: NotchController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private enum Section { case actions, focus, files }
+    private enum Section { case actions, focus, files, calendar, stopwatch }
     @State private var section: Section = .actions
     @State private var files: [URL] = []
     @State private var dragActive = false
+    @State private var weekOffset = 0
+    @State private var elapsed: TimeInterval = 0
+    @State private var started: TimeInterval?
     @State private var focusMinutes = 25
 
     var body: some View {
@@ -314,6 +317,12 @@ struct NotchView: View {
                                 sectionButton("File", selected: section == .files) {
                                     section = .files
                                 }
+                                sectionButton("Calendario", selected: section == .calendar) {
+                                    section = .calendar
+                                }
+                                sectionButton("Crono", selected: section == .stopwatch) {
+                                    section = .stopwatch
+                                }
                                 Spacer()
                                 Button(action: model.togglePin) {
                                     Image(systemName: model.pinned ? "pin.fill" : "pin")
@@ -322,7 +331,11 @@ struct NotchView: View {
                                 .buttonStyle(IslandControlStyle())
                                 .accessibilityLabel(model.pinned ? "Sblocca pannello" : "Tieni aperto il pannello")
                             }
-                            if section == .files {
+                            if section == .calendar {
+                                weekCalendar
+                            } else if section == .stopwatch {
+                                stopwatch
+                            } else if section == .files {
                                 fileShelf
                             } else if section == .focus {
                                 focusControls
@@ -354,7 +367,22 @@ struct NotchView: View {
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipShape(silhouette)
-        .background(.black, in: silhouette)
+        .background {
+            ZStack(alignment: .top) {
+                if #available(macOS 26.0, *) {
+                    Color.clear.glassEffect(.regular.tint(.indigo.opacity(0.14)), in: silhouette)
+                } else {
+                    silhouette.fill(.ultraThinMaterial)
+                }
+                if model.cameraInset > 0 {
+                    LinearGradient(colors: [.black, .black, .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: model.cameraInset + 8)
+                }
+            }
+            .clipShape(silhouette)
+            .allowsHitTesting(false)
+        }
         .contentShape(silhouette)
         .overlay {
             if dragActive {
@@ -377,6 +405,72 @@ struct NotchView: View {
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.expanded)
+    }
+
+    private var weekCalendar: some View {
+        let calendar = Calendar.autoupdatingCurrent
+        let today = Date()
+        let week = calendar.date(byAdding: .weekOfYear, value: weekOffset, to: today) ?? today
+        let start = calendar.dateInterval(of: .weekOfYear, for: week)?.start ?? week
+        return VStack(spacing: 3) {
+            HStack {
+                Button { weekOffset -= 1 } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel("Settimana precedente")
+                Spacer()
+                Text(week.formatted(.dateTime.month(.wide).year())).font(.caption)
+                Button("Oggi") { weekOffset = 0 }
+                Spacer()
+                Button { weekOffset += 1 } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel("Settimana successiva")
+            }
+            HStack {
+                ForEach(0..<7, id: \.self) { offset in
+                    if let day = calendar.date(byAdding: .day, value: offset, to: start) {
+                        VStack(spacing: 1) {
+                            Text(day.formatted(.dateTime.weekday(.abbreviated))).font(.caption2)
+                            Text(day.formatted(.dateTime.day())).font(.caption.bold())
+                        }
+                        .frame(maxWidth: .infinity)
+                        .background(calendar.isDateInToday(day) ? Color.indigo : .clear,
+                                    in: RoundedRectangle(cornerRadius: 7))
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var stopwatch: some View {
+        HStack(spacing: 12) {
+            if let started {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    stopwatchText(elapsed + ProcessInfo.processInfo.systemUptime - started)
+                }
+            } else {
+                stopwatchText(elapsed)
+            }
+            Spacer()
+            Button(started == nil ? "Avvia" : "Pausa") {
+                let now = ProcessInfo.processInfo.systemUptime
+                if let start = started {
+                    elapsed += now - start
+                    started = nil
+                } else {
+                    started = now
+                }
+            }
+            Button("Azzera") {
+                started = nil
+                elapsed = 0
+            }
+        }
+        .frame(height: 57)
+    }
+
+    private func stopwatchText(_ seconds: TimeInterval) -> some View {
+        let value = max(0, Int(seconds))
+        return Text(String(format: "%02d:%02d:%02d", value / 3600, value / 60 % 60, value % 60))
+            .font(.title3.monospacedDigit())
     }
 
     @ViewBuilder
