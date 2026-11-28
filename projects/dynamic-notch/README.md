@@ -32,3 +32,5 @@ Il menu Utility contiene lo specchio locale, promemoria di pausa, conversioni, M
 Il convertitore supporta immagini statiche leggibili da AppKit verso PDF, PDF con testo selezionabile o documenti RTF/TXT verso TXT UTF-8, e filmati compatibili con AVFoundation verso MP4. Musica e Spotify compaiono quando installati. Il testo del brano usa il campo lyrics di Musica quando disponibile. Sistema campiona la CPU quando la vista è aperta e mostra RAM installata e spazio libero sul volume utente.
 
 Per creare un bundle Intel e Apple silicon eseguire `bash build.sh --universal` su un Mac con Xcode 26. Lo script verifica le due architetture con lipo. Il requisito minimo del bundle è macOS 14. La prova hardware su Intel e Apple silicon è da effettuare.
+
+La vista Isola affianca lettore, timer, volume di uscita e del lettore selezionato, batteria e agenda. La freccia aggiorna i dati del brano; la copertina appare per i brani di Musica con immagine disponibile. Seleziona il calendario per autorizzare la lettura degli eventi.

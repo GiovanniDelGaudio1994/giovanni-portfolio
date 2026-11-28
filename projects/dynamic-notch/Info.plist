@@ -18,6 +18,8 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Mostra il prossimo evento di oggi quando selezioni il calendario nell’isola.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Controlla il lettore musicale scelto e mostra i testi disponibili.</string>
 	<key>NSCameraUsageDescription</key>

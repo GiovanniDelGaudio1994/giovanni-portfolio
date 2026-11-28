@@ -62,9 +62,9 @@ struct IslandToolView: View {
                 Text(reading).font(.caption.monospacedDigit())
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .task {
-                        var previous = cpuTicks()
+                        var previous = IslandMetrics.cpuTicks()
                         while !Task.isCancelled {
-                            let current = cpuTicks()
+                            let current = IslandMetrics.cpuTicks()
                             let total = current.0 - previous.0
                             let cpu = total > 0 ? String(format: "%.0f%%", 100 * (1 - (current.1 - previous.1) / total)) : "…"
                             previous = current
@@ -76,7 +76,7 @@ struct IslandToolView: View {
                                 return rpm < 0 ? nil : "F" + String(index + 1) + " " + String(Int(rpm)) + " RPM"
                             }
                             let fanLabel = fans.isEmpty ? "RPM non disponibili" : fans.joined(separator: " · ")
-                            reading = "CPU \(cpu)   ·   RAM attiva \(activeRAM()) / \(ram)\nDisco libero \(free)   ·   \(fanLabel)"
+                            reading = "CPU \(cpu)   ·   RAM attiva \(IslandMetrics.activeRAM()) / \(ram)\nDisco libero \(free)   ·   \(fanLabel)"
                             do { try await Task.sleep(for: .seconds(2)) } catch { return }
                         }
                     }
@@ -88,34 +88,6 @@ struct IslandToolView: View {
             }
         }
         .font(.caption)
-    }
-
-    private func activeRAM() -> String {
-        var stats = vm_statistics64_data_t()
-        let capacity = MemoryLayout.size(ofValue: stats) / MemoryLayout<integer_t>.size
-        var count = mach_msg_type_number_t(capacity)
-        let result = withUnsafeMutablePointer(to: &stats) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return "n/d" }
-        let bytes = Int64(stats.active_count) * Int64(getpagesize())
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
-    }
-
-    private func cpuTicks() -> (Double, Double) {
-        var info = host_cpu_load_info_data_t()
-        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size)
-        let capacity = Int(count)
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
-                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
-            }
-        }
-        guard result == KERN_SUCCESS else { return (0, 0) }
-        let ticks = info.cpu_ticks
-        return (Double(ticks.0) + Double(ticks.1) + Double(ticks.2) + Double(ticks.3), Double(ticks.2))
     }
 
     private func send(_ command: String) {
@@ -236,4 +208,35 @@ private struct MirrorCamera: NSViewRepresentable {
             if coordinator.session.isRunning { coordinator.session.stopRunning() }
         }
     }
+}
+
+enum IslandMetrics {
+    static func activeRAM() -> String {
+        var stats = vm_statistics64_data_t()
+        let capacity = MemoryLayout.size(ofValue: stats) / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(capacity)
+        let result = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return "n/d" }
+        let bytes = Int64(stats.active_count) * Int64(getpagesize())
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
+    }
+
+    static func cpuTicks() -> (Double, Double) {
+        var info = host_cpu_load_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.size)
+        let capacity = Int(count)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return (0, 0) }
+        let ticks = info.cpu_ticks
+        return (Double(ticks.0) + Double(ticks.1) + Double(ticks.2) + Double(ticks.3), Double(ticks.2))
+    }
+
 }

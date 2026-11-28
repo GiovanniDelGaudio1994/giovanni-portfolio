@@ -149,7 +149,7 @@ final class NotchController: NSObject, NSApplicationDelegate, UNUserNotification
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
         let compactWidth = inset > 0 ? notchWidth + 86 : 122
-        let width = min(screen.frame.width, expanded ? max(505, compactWidth) : compactWidth)
+        let width = min(screen.frame.width, expanded ? max(855, compactWidth) : compactWidth)
         let height = expanded ? max(30, inset + 9) + 163 : max(30, inset + 9)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
@@ -282,8 +282,8 @@ final class NotchController: NSObject, NSApplicationDelegate, UNUserNotification
 struct NotchView: View {
     @ObservedObject var model: NotchController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private enum Section { case actions, focus, files, calendar, stopwatch, tools }
-    @State private var section: Section = .actions
+    private enum Section { case board, actions, focus, files, calendar, stopwatch, tools }
+    @State private var section: Section = .board
     @State private var files: [URL] = []
     @State private var dragActive = false
     @State private var tool: IslandTool = .mirror
@@ -336,6 +336,7 @@ struct NotchView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 9) {
                             HStack(spacing: 6) {
+                                sectionButton("Isola", selected: section == .board) { section = .board }
                                 sectionButton("Azioni", selected: section == .actions) {
                                     section = .actions
                                 }
@@ -369,7 +370,13 @@ struct NotchView: View {
                                 .buttonStyle(IslandControlStyle())
                                 .accessibilityLabel(model.pinned ? "Sblocca pannello" : "Tieni aperto il pannello")
                             }
-                            if section == .tools {
+                            if section == .board {
+                                WorkIsland(model: model) {
+                                    tool = .system
+                                    toolStatus = ""
+                                    section = .tools
+                                }
+                            } else if section == .tools {
                                 IslandToolView(tool: tool, status: $toolStatus)
                                 if !toolStatus.isEmpty { Text(toolStatus).font(.caption2).lineLimit(2) }
                             } else if section == .calendar {
