@@ -24,3 +24,11 @@ Controllare l'allineamento della notch con e senza display esterno, il permesso 
 Trascina file dal Finder sulla notch per raccogliere collegamenti nella scheda File. Seleziona un nome per mostrarlo nel Finder. Il pulsante meno rimuove il collegamento dalla raccolta. I collegamenti durano fino alla chiusura dell’app.
 
 Il Calendario mostra la settimana, consente di sfogliare le date e tornare a oggi. Crono permette di avviare, mettere in pausa e azzerare il conteggio anche dopo aver richiuso e riaperto la notch.
+
+## Utility della preview
+
+Il menu Utility contiene lo specchio locale, promemoria di pausa, conversioni, Musica e Sistema. La scheda Focus propone quattro intervalli di lavoro da 25 minuti con tre pause da 5. File condivide i collegamenti raccolti tramite il servizio AirDrop di macOS.
+
+Il convertitore supporta immagini statiche leggibili da AppKit verso PDF, PDF con testo selezionabile o documenti RTF/TXT verso TXT UTF-8, e filmati compatibili con AVFoundation verso MP4. Musica e Spotify compaiono quando installati. Il testo del brano usa il campo lyrics di Musica quando disponibile. Sistema campiona la CPU quando la vista è aperta e mostra RAM installata e spazio libero sul volume utente.
+
+Per creare un bundle Intel e Apple silicon eseguire `bash build.sh --universal` su un Mac con Xcode 26. Lo script verifica le due architetture con lipo. Il requisito minimo del bundle è macOS 14. La prova hardware su Intel e Apple silicon è da effettuare.

@@ -1,6 +1,7 @@
 import AppKit
 import LocalAuthentication
 import QuartzCore
+import UserNotifications
 import SwiftUI
 
 @main
@@ -33,7 +34,7 @@ enum PanelPlacement: String {
 }
 
 @MainActor
-final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
+final class NotchController: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate, ObservableObject {
     @Published private(set) var expanded = false
     @Published private(set) var pinned = false
     @Published private(set) var cameraInset: CGFloat = 0
@@ -54,6 +55,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     private let camera = FaceScan()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
         NSApp.setActivationPolicy(.accessory)
         let panel = NSPanel(contentRect: .zero,
                             styleMask: [.borderless, .nonactivatingPanel],
@@ -147,8 +149,8 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
         let compactWidth = inset > 0 ? notchWidth + 86 : 122
-        let width = min(screen.frame.width, expanded ? max(422, compactWidth) : compactWidth)
-        let height = expanded ? max(30, inset + 9) + 128 : max(30, inset + 9)
+        let width = min(screen.frame.width, expanded ? max(505, compactWidth) : compactWidth)
+        let height = expanded ? max(30, inset + 9) + 163 : max(30, inset + 9)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
         let frame = NSRect(x: center - width / 2, y: top - height, width: width, height: height)
@@ -163,6 +165,30 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
             context.duration = expanded ? 0.24 : 0.20
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             panel.animator().setFrame(frame, display: true)
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                            willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func startPomodoro() {
+        guard deadline == nil else { return }
+        timerTask = Task { [weak self] in
+            guard let self else { return }
+            for phase in 0..<7 {
+                let work = phase.isMultiple(of: 2)
+                let minutes = work ? 25 : 5
+                self.message = work ? "Pomodoro " + String(phase / 2 + 1) + " di 4" : "Pausa breve"
+                self.deadline = Date().addingTimeInterval(Double(minutes * 60))
+                do { try await Task.sleep(for: .seconds(minutes * 60)) } catch { return }
+                NSSound.beep()
+            }
+            self.deadline = nil
+            self.message = "Quattro Pomodori completati."
+            self.timerTask = nil
         }
     }
 
@@ -256,10 +282,12 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
 struct NotchView: View {
     @ObservedObject var model: NotchController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private enum Section { case actions, focus, files, calendar, stopwatch }
+    private enum Section { case actions, focus, files, calendar, stopwatch, tools }
     @State private var section: Section = .actions
     @State private var files: [URL] = []
     @State private var dragActive = false
+    @State private var tool: IslandTool = .mirror
+    @State private var toolStatus = ""
     @State private var weekOffset = 0
     @State private var elapsed: TimeInterval = 0
     @State private var started: TimeInterval?
@@ -323,6 +351,16 @@ struct NotchView: View {
                                 sectionButton("Crono", selected: section == .stopwatch) {
                                     section = .stopwatch
                                 }
+                                Menu("Utility") {
+                                    ForEach(IslandTool.allCases, id: \.self) { item in
+                                        Button(item.rawValue) {
+                                            tool = item
+                                            section = .tools
+                                            toolStatus = ""
+                                        }
+                                    }
+                                }
+                                .fixedSize()
                                 Spacer()
                                 Button(action: model.togglePin) {
                                     Image(systemName: model.pinned ? "pin.fill" : "pin")
@@ -331,14 +369,23 @@ struct NotchView: View {
                                 .buttonStyle(IslandControlStyle())
                                 .accessibilityLabel(model.pinned ? "Sblocca pannello" : "Tieni aperto il pannello")
                             }
-                            if section == .calendar {
+                            if section == .tools {
+                                IslandToolView(tool: tool, status: $toolStatus)
+                                if !toolStatus.isEmpty { Text(toolStatus).font(.caption2).lineLimit(2) }
+                            } else if section == .calendar {
                                 weekCalendar
                             } else if section == .stopwatch {
                                 stopwatch
                             } else if section == .files {
                                 fileShelf
+                                Button("AirDrop dalla raccolta") {
+                                    NSSharingService(named: .sendViaAirDrop)?.perform(withItems: files)
+                                }
+                                .disabled(files.isEmpty || NSSharingService(named: .sendViaAirDrop) == nil)
                             } else if section == .focus {
                                 focusControls
+                                Button("Pomodoro · 4 × 25 min") { model.startPomodoro() }
+                                    .disabled(model.deadline != nil)
                             } else {
                                 HStack(spacing: 7) {
                                     tile("Timer", icon: "timer") { section = .focus }
@@ -361,7 +408,7 @@ struct NotchView: View {
                 }
                 .padding(.horizontal, 11)
                 .padding(.top, 3)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -4)))
+                .transition(reduceMotion ? .identity : .move(edge: .top).combined(with: .opacity))
             }
         }
         .foregroundStyle(.white)
@@ -548,10 +595,12 @@ struct NotchView: View {
             ZStack {
                 Circle().strokeBorder(status.tint.opacity(0.55), lineWidth: 1)
                 if status == .scanning && !reduceMotion {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(status.tint)
-                        .offset(x: 42)
+                    TimelineView(.animation) { tick in
+                        let phase = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.2) / 1.2
+                        Circle().trim(from: 0, to: 0.38)
+                            .stroke(status.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(phase * 360))
+                    }
                 }
                 Image(systemName: status.icon)
                     .font(.system(size: 21, weight: .medium))
@@ -578,6 +627,19 @@ struct NotchView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(IslandControlStyle())
+        .modifier(HoverRelief())
+    }
+}
+
+private struct HoverRelief: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees(hovered && !reduceMotion ? 4 : 0), axis: (x: 1, y: -0.4, z: 0))
+            .shadow(color: .indigo.opacity(hovered ? 0.36 : 0), radius: 4, y: 2)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+            .onHover { hovered = $0 }
     }
 }
 

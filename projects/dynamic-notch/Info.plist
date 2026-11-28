@@ -18,7 +18,9 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Controlla il lettore musicale scelto e mostra i testi disponibili.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>La fotocamera rileva la presenza di un volto quando avvii la scansione dalla notch.</string>
+	<string>La fotocamera si attiva per lo specchio o la scansione del volto richiesti dalla notch.</string>
 </dict>
 </plist>
