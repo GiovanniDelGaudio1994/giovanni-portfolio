@@ -1,6 +1,6 @@
 # Dynamic Notch
 
-Prototipo macOS in SwiftUI e AppKit per il MacBook Pro con notch. Il pannello si espande sotto la tacca al passaggio del puntatore e si richiude all’uscita e ospita un timer focus da 25 minuti, accessi a Download, Documenti e Calcolatrice, verifica dell’identità tramite macOS e scansione facciale su richiesta.
+Prototipo macOS in SwiftUI e AppKit per il MacBook Pro con notch. Il pannello si espande sotto la tacca al passaggio del puntatore e si richiude all’uscita e ospita un timer focus da 5, 15 o 25 minuti, accessi a Download, Documenti e Calcolatrice, verifica dell’identità tramite macOS e scansione facciale su richiesta.
 
 La scansione usa Vision in locale per rilevare un singolo volto centrato per più fotogrammi consecutivi. La notch mostra un indicatore di scansione e il risultato nella stessa superficie. La fotocamera si spegne al primo risultato o allo scadere della finestra di scansione. Le immagini non vengono salvate. Il pulsante Verifica usa l’autenticazione di macOS con i metodi disponibili sul dispositivo. Al risveglio dallo standby, macOS gestisce lo sblocco tramite Touch ID, Apple Watch compatibile o password. La fotocamera parte solo quando si seleziona Volto nella sessione utente.
 
@@ -13,7 +13,7 @@ Con Xcode 26 selezionato e macOS compatibile con quella versione di Xcode:
 open "dist/Dynamic Notch.app"
 ```
 
-L'app compilata ha come requisito minimo macOS 14. Su macOS 26 l’intera capsula usa Liquid Glass nativo. In modalità compatta gli indicatori sono ai lati della fotocamera. Sulle versioni precedenti usano il materiale translucido di SwiftUI. Dalla barra dei menu si può usare il display con tacca, selezionare quello principale, nascondere il pannello o uscire. Su un display senza tacca il pannello si apre sotto la barra dei menu.
+L'app compilata ha come requisito minimo macOS 14. La sagoma nera si aggancia alla tacca. Su macOS 26 i controlli interni usano Liquid Glass nativo. Il pulsante con la puntina mantiene il pannello aperto mentre si usano le schede Azioni e Focus. In modalità compatta gli indicatori sono ai lati della fotocamera. Sulle versioni precedenti i controlli hanno uno sfondo traslucido. Dalla barra dei menu si può usare il display con tacca, selezionare quello principale, nascondere il pannello o uscire. Su un display senza tacca il pannello si apre sotto la barra dei menu.
 
 ## Verifica sul MacBook Pro 16″ M1 Pro
 

@@ -35,6 +35,7 @@ enum PanelPlacement: String {
 @MainActor
 final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var expanded = false
+    @Published private(set) var pinned = false
     @Published private(set) var cameraInset: CGFloat = 0
     @Published private(set) var hardwareWidth: CGFloat = 0
     @Published private(set) var deadline: Date?
@@ -107,7 +108,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     func pointerChanged(_ inside: Bool) {
         pointerInside = inside
         hoverTask?.cancel()
-        guard inside || (faceStatus == nil && !authenticating) else { return }
+        guard inside || (!pinned && faceStatus == nil && !authenticating) else { return }
         let delay: UInt64 = inside ? 90_000_000 : 320_000_000
         hoverTask = Task { [weak self] in
             do {
@@ -121,9 +122,16 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    func togglePin() {
+        hoverTask?.cancel()
+        pinned.toggle()
+        if !pinned && !pointerInside { pointerChanged(false) }
+    }
+
     private func setExpanded(_ expanded: Bool, animated: Bool = true) {
         guard expanded != self.expanded else { return }
         self.expanded = expanded
+        if !expanded { pinned = false }
         position(animated: animated)
     }
 
@@ -139,8 +147,8 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
         let compactWidth = inset > 0 ? notchWidth + 86 : 122
-        let width = min(screen.frame.width, expanded ? max(318, compactWidth) : compactWidth)
-        let height = expanded ? inset + 108 : max(30, inset + 9)
+        let width = min(screen.frame.width, expanded ? max(362, compactWidth) : compactWidth)
+        let height = expanded ? max(30, inset + 9) + 128 : max(30, inset + 9)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
         let frame = NSRect(x: center - width / 2, y: top - height, width: width, height: height)
@@ -158,7 +166,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    func toggleTimer() {
+    func toggleTimer(minutes: Int = 25) {
         if deadline != nil {
             timerTask?.cancel()
             timerTask = nil
@@ -166,7 +174,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
             message = "Timer annullato."
             return
         }
-        let duration: UInt64 = 25 * 60
+        let duration = UInt64(minutes * 60)
         deadline = Date().addingTimeInterval(TimeInterval(duration))
         message = ""
         timerTask = Task { [weak self] in
@@ -248,9 +256,16 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
 struct NotchView: View {
     @ObservedObject var model: NotchController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsFocus = false
+    @State private var focusMinutes = 25
 
     var body: some View {
-        let silhouette = RoundedRectangle(cornerRadius: 23, style: .continuous)
+        let topRadius: CGFloat = model.cameraInset > 0 ? 6 : 17
+        let silhouette = UnevenRoundedRectangle(
+            topLeadingRadius: topRadius, bottomLeadingRadius: 22,
+            bottomTrailingRadius: 22, topTrailingRadius: topRadius,
+            style: .continuous
+        )
         return VStack(spacing: 0) {
             Button(action: model.toggleExpanded) {
                 HStack(spacing: 0) {
@@ -285,15 +300,33 @@ struct NotchView: View {
                     if let status = model.faceStatus {
                         scanFeedback(status)
                     } else {
-                        VStack(spacing: 5) {
-                            HStack(spacing: 7) {
-                                tile(model.deadline == nil ? "Focus" : "Ferma",
-                                     icon: "timer", action: model.toggleTimer)
-                                tile("Volto", icon: "viewfinder", action: model.scanFace)
-                                tile("Verifica", icon: "lock.shield", action: model.authenticate)
-                                    .disabled(model.authenticating)
-                                tile("File", icon: "arrow.down.to.line") {
-                                    model.openFolder(.downloadsDirectory)
+                        VStack(alignment: .leading, spacing: 9) {
+                            HStack(spacing: 6) {
+                                sectionButton("Azioni", selected: !showsFocus) {
+                                    showsFocus = false
+                                }
+                                sectionButton("Focus", selected: showsFocus) {
+                                    showsFocus = true
+                                }
+                                Spacer()
+                                Button(action: model.togglePin) {
+                                    Image(systemName: model.pinned ? "pin.fill" : "pin")
+                                        .frame(width: 32, height: 24)
+                                }
+                                .buttonStyle(IslandControlStyle())
+                                .accessibilityLabel(model.pinned ? "Sblocca pannello" : "Tieni aperto il pannello")
+                            }
+                            if showsFocus {
+                                focusControls
+                            } else {
+                                HStack(spacing: 7) {
+                                    tile("Timer", icon: "timer") { showsFocus = true }
+                                    tile("Volto", icon: "viewfinder", action: model.scanFace)
+                                    tile("Verifica", icon: "lock.shield", action: model.authenticate)
+                                        .disabled(model.authenticating)
+                                    tile("Download", icon: "arrow.down.to.line") {
+                                        model.openFolder(.downloadsDirectory)
+                                    }
                                 }
                             }
                             if !model.message.isEmpty {
@@ -313,12 +346,45 @@ struct NotchView: View {
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .clipShape(silhouette)
-        .modifier(IslandGlass(shape: silhouette))
+        .background(.black, in: silhouette)
         .contentShape(silhouette)
         .onHover(perform: model.pointerChanged)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.expanded)
+    }
+
+    private var focusControls: some View {
+        HStack(spacing: 7) {
+            ForEach([5, 15, 25], id: \.self) { minutes in
+                sectionButton("\(minutes) min", selected: focusMinutes == minutes) {
+                    focusMinutes = minutes
+                }
+                .disabled(model.deadline != nil)
+            }
+            Spacer()
+            Button(model.deadline == nil ? "Avvia" : "Ferma") {
+                model.toggleTimer(minutes: focusMinutes)
+            }
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 12)
+            .frame(height: 34)
+            .buttonStyle(IslandControlStyle())
+        }
+        .frame(minHeight: 57)
+    }
+
+    private func sectionButton(
+        _ title: String, selected: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+        }
+        .buttonStyle(IslandControlStyle(selected: selected))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func scanFeedback(_ status: FaceStatus) -> some View {
@@ -388,29 +454,20 @@ private extension FaceStatus {
     }
 }
 
-private struct IslandGlass: ViewModifier {
-    let shape: RoundedRectangle
-
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.glassEffect(.regular.tint(.black.opacity(0.62)).interactive(), in: shape)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .background(.black.opacity(0.35), in: shape)
-                .overlay {
-                    shape.strokeBorder(.white.opacity(0.2)).allowsHitTesting(false)
-                }
-        }
-    }
-}
-
 private struct IslandControlStyle: ButtonStyle {
+    var selected = false
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(
-                .white.opacity(configuration.isPressed ? 0.24 : 0.09),
-                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-            )
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let label = configuration.label
+            .background(.white.opacity(selected || configuration.isPressed ? 0.22 : 0.07), in: shape)
+
+        if #available(macOS 26.0, *) {
+            label.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            label.overlay {
+                shape.strokeBorder(.white.opacity(0.12)).allowsHitTesting(false)
+            }
+        }
     }
 }
