@@ -256,7 +256,10 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
 struct NotchView: View {
     @ObservedObject var model: NotchController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showsFocus = false
+    private enum Section { case actions, focus, files }
+    @State private var section: Section = .actions
+    @State private var files: [URL] = []
+    @State private var dragActive = false
     @State private var focusMinutes = 25
 
     var body: some View {
@@ -302,11 +305,14 @@ struct NotchView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 9) {
                             HStack(spacing: 6) {
-                                sectionButton("Azioni", selected: !showsFocus) {
-                                    showsFocus = false
+                                sectionButton("Azioni", selected: section == .actions) {
+                                    section = .actions
                                 }
-                                sectionButton("Focus", selected: showsFocus) {
-                                    showsFocus = true
+                                sectionButton("Focus", selected: section == .focus) {
+                                    section = .focus
+                                }
+                                sectionButton("File", selected: section == .files) {
+                                    section = .files
                                 }
                                 Spacer()
                                 Button(action: model.togglePin) {
@@ -316,11 +322,13 @@ struct NotchView: View {
                                 .buttonStyle(IslandControlStyle())
                                 .accessibilityLabel(model.pinned ? "Sblocca pannello" : "Tieni aperto il pannello")
                             }
-                            if showsFocus {
+                            if section == .files {
+                                fileShelf
+                            } else if section == .focus {
                                 focusControls
                             } else {
                                 HStack(spacing: 7) {
-                                    tile("Timer", icon: "timer") { showsFocus = true }
+                                    tile("Timer", icon: "timer") { section = .focus }
                                     tile("Volto", icon: "viewfinder", action: model.scanFace)
                                     tile("Verifica", icon: "lock.shield", action: model.authenticate)
                                         .disabled(model.authenticating)
@@ -348,10 +356,64 @@ struct NotchView: View {
         .clipShape(silhouette)
         .background(.black, in: silhouette)
         .contentShape(silhouette)
+        .overlay {
+            if dragActive {
+                silhouette.strokeBorder(.cyan.opacity(0.8), lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let incoming = urls.filter(\.isFileURL).map(\.standardizedFileURL)
+            guard !incoming.isEmpty else { return false }
+            for url in incoming where !files.contains(url) { files.append(url) }
+            section = .files
+            if !model.expanded { model.toggleExpanded() }
+            return true
+        } isTargeted: { targeted in
+            dragActive = targeted
+            model.pointerChanged(targeted)
+        }
         .onHover(perform: model.pointerChanged)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.expanded)
+    }
+
+    @ViewBuilder
+    private var fileShelf: some View {
+        if files.isEmpty {
+            Label("Trascina qui file dal Finder", systemImage: "tray.and.arrow.down")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 57)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(files, id: \.self) { url in
+                        HStack {
+                            Button {
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            } label: {
+                                Label(url.lastPathComponent, systemImage: "doc")
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .help(url.path)
+                            Button {
+                                files.removeAll { $0 == url }
+                            } label: {
+                                Image(systemName: "minus.circle")
+                            }
+                            .accessibilityLabel("Rimuovi dalla raccolta")
+                        }
+                        .buttonStyle(.plain)
+                        .padding(4)
+                    }
+                }
+            }
+            .frame(height: 57)
+        }
     }
 
     private var focusControls: some View {

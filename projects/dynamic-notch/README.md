@@ -18,3 +18,7 @@ L'app compilata ha come requisito minimo macOS 14. La sagoma nera si aggancia al
 ## Verifica sul MacBook Pro 16″ M1 Pro
 
 Controllare l'allineamento della notch con e senza display esterno, il permesso e lo spegnimento della webcam, il prompt Touch ID, la fine del timer e il comportamento con Riduci movimento. Misurare CPU e memoria in Monitoraggio Attività a riposo e durante la scansione. Usare Instruments per osservare la fluidità durante apertura e chiusura. Il prototipo non include benchmark misurati.
+
+## Raccolta file
+
+Trascina file dal Finder sulla notch per raccogliere collegamenti nella scheda File. Seleziona un nome per mostrarlo nel Finder. Il pulsante meno rimuove il collegamento dalla raccolta. I collegamenti durano fino alla chiusura dell’app.
