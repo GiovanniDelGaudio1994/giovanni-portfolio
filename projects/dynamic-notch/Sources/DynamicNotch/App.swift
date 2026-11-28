@@ -10,11 +10,20 @@ struct DynamicNotchApp: App {
     var body: some Scene {
         MenuBarExtra("Dynamic Notch", systemImage: "rectangle.topthird.inset.filled") {
             Button("Mostra o nascondi la notch") { controller.toggleVisibility() }
+            Menu("Posizione pannello") {
+                Button("Display con tacca, se presente") { controller.setPlacement(.automatic) }
+                Button("Display principale") { controller.setPlacement(.primary) }
+            }
             Divider()
             Button("Esci") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
     }
+}
+
+enum PanelPlacement: String {
+    case automatic
+    case primary
 }
 
 @MainActor
@@ -27,6 +36,9 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var authenticating = false
     @Published private(set) var message = ""
     private var panel: NSPanel?
+    private var placement = PanelPlacement(
+        rawValue: UserDefaults.standard.string(forKey: "panelPlacement") ?? ""
+    ) ?? .automatic
     private var timerTask: Task<Void, Never>?
     private let camera = FaceScan()
 
@@ -63,6 +75,12 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    func setPlacement(_ placement: PanelPlacement) {
+        self.placement = placement
+        UserDefaults.standard.set(placement.rawValue, forKey: "panelPlacement")
+        position()
+    }
+
     func toggleExpanded() {
         expanded.toggle()
         position(animated: true)
@@ -74,9 +92,10 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func position(animated: Bool = false) {
-        guard let panel,
-              let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
-                ?? NSScreen.main else { return }
+        let preferredScreen = placement == .automatic
+            ? NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
+            : NSScreen.screens.first
+        guard let panel, let screen = preferredScreen ?? NSScreen.main else { return }
 
         let left = screen.auxiliaryTopLeftArea?.maxX
         let right = screen.auxiliaryTopRightArea?.minX
@@ -85,7 +104,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
         let compactWidth = max(140, notchWidth)
         let width = min(screen.frame.width, expanded ? max(348, compactWidth) : compactWidth)
-        let height = inset + (expanded ? 174 : 26)
+        let height = inset + (expanded ? 222 : 26)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
         let frame = NSRect(x: center - width / 2, y: top - height, width: width, height: height)
@@ -148,20 +167,28 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
             defer { authenticating = false }
             do {
                 let verified = try await context.evaluatePolicy(
-                    .deviceOwnerAuthenticationWithBiometrics,
-                    localizedReason: "Verifica la biometria nella Dynamic Notch"
+                    .deviceOwnerAuthentication,
+                    localizedReason: "Conferma la tua identità nella Dynamic Notch"
                 )
-                message = verified ? "Touch ID verificato." : "Verifica annullata."
+                message = verified ? "Identità verificata da macOS." : "Verifica annullata."
             } catch {
-                message = "Touch ID non disponibile o verifica interrotta."
+                message = "Verifica macOS non completata."
             }
         }
     }
 
-    func openDownloads() {
-        guard let url = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first,
+    func openFolder(_ folder: FileManager.SearchPathDirectory) {
+        guard let url = FileManager.default.urls(for: folder, in: .userDomainMask).first,
               NSWorkspace.shared.open(url) else {
-            message = "Impossibile aprire Download."
+            message = "Impossibile aprire la cartella."
+            return
+        }
+    }
+
+    func openCalculator() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.calculator"),
+              NSWorkspace.shared.open(url) else {
+            message = "Calcolatrice non disponibile."
             return
         }
     }
@@ -195,36 +222,80 @@ struct NotchView: View {
 
             if model.expanded {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Azioni rapide").font(.headline)
+                    HStack {
+                        Text("Azioni rapide").font(.headline)
+                        Spacer()
+                        if model.scanning {
+                            Label("Fotocamera attiva", systemImage: "camera.fill")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(Color.cyan)
+                        }
+                    }
                     HStack(spacing: 8) {
                         tile(model.deadline == nil ? "Focus 25 min" : "Ferma timer",
                              icon: "timer", action: model.toggleTimer)
                         tile("Volto", icon: "viewfinder", action: model.scanFace)
                             .disabled(model.scanning)
-                        tile("Touch ID", icon: "touchid", action: model.authenticate)
+                        tile("Verifica", icon: "lock.shield", action: model.authenticate)
                             .disabled(model.authenticating)
-                        tile("Download", icon: "folder", action: model.openDownloads)
+                        tile("Download", icon: "arrow.down.to.line") {
+                            model.openFolder(.downloadsDirectory)
+                        }
                     }
-                    Text(model.message.isEmpty ? "Volto · rilevamento locale" : model.message)
+                    HStack(spacing: 8) {
+                        quickLink("Calcolatrice", icon: "plus.forwardslash.minus",
+                                  action: model.openCalculator)
+                        quickLink("Documenti", icon: "folder") {
+                            model.openFolder(.documentDirectory)
+                        }
+                    }
+                    Text(model.message.isEmpty ? "Fotocamera spenta" : model.message)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .transition(.opacity)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -7)))
             }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
-            NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth)
-                .fill(.black)
+            ZStack {
+                Color.black
+                if model.expanded {
+                    LinearGradient(
+                        colors: [Color.black, Color(red: 0.055, green: 0.085, blue: 0.16),
+                                 Color(red: 0.14, green: 0.085, blue: 0.22)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    )
+                    .transition(.opacity)
+                    NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth)
+                        .stroke(
+                            LinearGradient(colors: [.clear, .cyan.opacity(0.35), .purple.opacity(0.55)],
+                                           startPoint: .top, endPoint: .bottomTrailing),
+                            lineWidth: 1
+                        )
+                }
+            }
         }
         .clipShape(NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth))
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.expanded)
+    }
+
+    private func quickLink(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.caption.weight(.medium))
+                .frame(maxWidth: .infinity)
+                .frame(height: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(GlassTile())
     }
 
     private func tile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
