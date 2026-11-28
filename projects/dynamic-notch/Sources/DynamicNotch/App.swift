@@ -10,6 +10,12 @@ struct DynamicNotchApp: App {
     var body: some Scene {
         MenuBarExtra("Dynamic Notch", systemImage: "rectangle.topthird.inset.filled") {
             Button("Mostra o nascondi la notch") { controller.toggleVisibility() }
+            Button("Apri o chiudi i controlli") { controller.toggleExpanded() }
+            Menu("Utility") {
+                Button("Calcolatrice") { controller.openCalculator() }
+                Button("Documenti") { controller.openFolder(.documentDirectory) }
+                Button("Download") { controller.openFolder(.downloadsDirectory) }
+            }
             Menu("Posizione pannello") {
                 Button("Display con tacca, se presente") { controller.setPlacement(.automatic) }
                 Button("Display principale") { controller.setPlacement(.primary) }
@@ -32,7 +38,8 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var cameraInset: CGFloat = 0
     @Published private(set) var compactWidth: CGFloat = 170
     @Published private(set) var deadline: Date?
-    @Published private(set) var scanning = false
+    @Published private(set) var faceStatus: FaceStatus?
+    var scanning: Bool { faceStatus == .scanning }
     @Published private(set) var authenticating = false
     @Published private(set) var message = ""
     private var panel: NSPanel?
@@ -40,6 +47,9 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         rawValue: UserDefaults.standard.string(forKey: "panelPlacement") ?? ""
     ) ?? .automatic
     private var timerTask: Task<Void, Never>?
+    private var hoverTask: Task<Void, Never>?
+    private var feedbackTask: Task<Void, Never>?
+    private var pointerInside = false
     private let camera = FaceScan()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -67,7 +77,9 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     func toggleVisibility() {
         guard let panel else { return }
         if panel.isVisible {
-            collapse()
+            hoverTask?.cancel()
+            pointerInside = false
+            setExpanded(false, animated: false)
             panel.orderOut(nil)
         } else {
             position()
@@ -82,13 +94,37 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func toggleExpanded() {
-        expanded.toggle()
-        position(animated: true)
+        hoverTask?.cancel()
+        guard let panel else { return }
+        if !panel.isVisible {
+            setExpanded(true, animated: false)
+            panel.orderFrontRegardless()
+        } else {
+            setExpanded(!expanded)
+        }
     }
 
-    private func collapse() {
-        expanded = false
-        position()
+    func pointerChanged(_ inside: Bool) {
+        pointerInside = inside
+        hoverTask?.cancel()
+        guard inside || (faceStatus == nil && !authenticating) else { return }
+        let delay: UInt64 = inside ? 90_000_000 : 320_000_000
+        hoverTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: delay)
+            } catch {
+                return
+            }
+            guard let self, self.panel?.isVisible == true,
+                  self.pointerInside == inside else { return }
+            self.setExpanded(inside)
+        }
+    }
+
+    private func setExpanded(_ expanded: Bool, animated: Bool = true) {
+        guard expanded != self.expanded else { return }
+        self.expanded = expanded
+        position(animated: animated)
     }
 
     private func position(animated: Bool = false) {
@@ -103,8 +139,8 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
         let compactWidth = max(140, notchWidth)
-        let width = min(screen.frame.width, expanded ? max(348, compactWidth) : compactWidth)
-        let height = inset + (expanded ? 222 : 26)
+        let width = min(screen.frame.width, expanded ? max(298, compactWidth) : compactWidth)
+        let height = inset + (expanded ? 119 : 18)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
         let frame = NSRect(x: center - width / 2, y: top - height, width: width, height: height)
@@ -116,7 +152,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = expanded ? 0.28 : 0.23
+            context.duration = expanded ? 0.24 : 0.20
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             panel.animator().setFrame(frame, display: true)
         }
@@ -149,22 +185,37 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
 
     func scanFace() {
         guard !scanning else { return }
-        scanning = true
-        message = "Scansione in corso…"
+        hoverTask?.cancel()
+        feedbackTask?.cancel()
+        faceStatus = .scanning
         camera.scan { [weak self] result in
             Task { @MainActor in
-                self?.scanning = false
-                self?.message = result
+                guard let self else { return }
+                self.faceStatus = result
+                self.feedbackTask = Task { [weak self] in
+                    do {
+                        try await Task.sleep(nanoseconds: 1_600_000_000)
+                    } catch {
+                        return
+                    }
+                    guard let self else { return }
+                    self.faceStatus = nil
+                    if !self.pointerInside { self.pointerChanged(false) }
+                }
             }
         }
     }
 
     func authenticate() {
         guard !authenticating else { return }
+        hoverTask?.cancel()
         authenticating = true
         let context = LAContext()
         Task {
-            defer { authenticating = false }
+            defer {
+                authenticating = false
+                if !pointerInside { pointerChanged(false) }
+            }
             do {
                 let verified = try await context.evaluatePolicy(
                     .deviceOwnerAuthentication,
@@ -201,115 +252,132 @@ struct NotchView: View {
     var body: some View {
         VStack(spacing: 0) {
             Color.clear.frame(height: model.cameraInset)
-            Button {
-                model.toggleExpanded()
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: model.scanning ? "camera.fill" : "chevron.compact.down")
-                        .rotationEffect(.degrees(model.expanded && !model.scanning ? 180 : 0))
+            Button(action: model.toggleExpanded) {
+                Group {
                     if let deadline = model.deadline {
                         Text(timerInterval: min(Date(), deadline)...deadline, countsDown: true)
                             .monospacedDigit()
+                            .font(.caption2)
+                    } else {
+                        Capsule().fill(.white.opacity(0.48)).frame(width: 21, height: 2)
                     }
                 }
-                .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity)
-                .frame(height: 26)
+                .frame(height: 18)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(model.expanded ? "Chiudi la notch" : "Apri la notch")
+            .accessibilityLabel(model.expanded ? "Chiudi i controlli" : "Apri i controlli")
 
             if model.expanded {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("Azioni rapide").font(.headline)
-                        Spacer()
-                        if model.scanning {
-                            Label("Fotocamera attiva", systemImage: "camera.fill")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(Color.cyan)
+                Group {
+                    if let status = model.faceStatus {
+                        scanFeedback(status)
+                    } else {
+                        VStack(spacing: 5) {
+                            HStack(spacing: 7) {
+                                tile(model.deadline == nil ? "Focus" : "Ferma",
+                                     icon: "timer", action: model.toggleTimer)
+                                tile("Volto", icon: "viewfinder", action: model.scanFace)
+                                tile("Verifica", icon: "lock.shield", action: model.authenticate)
+                                    .disabled(model.authenticating)
+                                tile("File", icon: "arrow.down.to.line") {
+                                    model.openFolder(.downloadsDirectory)
+                                }
+                            }
+                            if !model.message.isEmpty {
+                                Text(model.message)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
-                    HStack(spacing: 8) {
-                        tile(model.deadline == nil ? "Focus 25 min" : "Ferma timer",
-                             icon: "timer", action: model.toggleTimer)
-                        tile("Volto", icon: "viewfinder", action: model.scanFace)
-                            .disabled(model.scanning)
-                        tile("Verifica", icon: "lock.shield", action: model.authenticate)
-                            .disabled(model.authenticating)
-                        tile("Download", icon: "arrow.down.to.line") {
-                            model.openFolder(.downloadsDirectory)
-                        }
-                    }
-                    HStack(spacing: 8) {
-                        quickLink("Calcolatrice", icon: "plus.forwardslash.minus",
-                                  action: model.openCalculator)
-                        quickLink("Documenti", icon: "folder") {
-                            model.openFolder(.documentDirectory)
-                        }
-                    }
-                    Text(model.message.isEmpty ? "Fotocamera spenta" : model.message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -7)))
+                .padding(.horizontal, 11)
+                .padding(.top, 8)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -4)))
             }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
-            ZStack {
-                Color.black
-                if model.expanded {
-                    LinearGradient(
-                        colors: [Color.black, Color(red: 0.055, green: 0.085, blue: 0.16),
-                                 Color(red: 0.14, green: 0.085, blue: 0.22)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                    .transition(.opacity)
-                    NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth)
-                        .stroke(
-                            LinearGradient(colors: [.clear, .cyan.opacity(0.35), .purple.opacity(0.55)],
-                                           startPoint: .top, endPoint: .bottomTrailing),
-                            lineWidth: 1
-                        )
-                }
-            }
+            LinearGradient(colors: [.black, Color(red: 0.055, green: 0.065, blue: 0.10)],
+                           startPoint: .top, endPoint: .bottom)
         }
         .clipShape(NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth))
+        .contentShape(NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth))
+        .onHover(perform: model.pointerChanged)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.expanded)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: model.expanded)
     }
 
-    private func quickLink(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.caption.weight(.medium))
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .contentShape(Rectangle())
+    private func scanFeedback(_ status: FaceStatus) -> some View {
+        VStack(spacing: 7) {
+            ZStack {
+                Circle().strokeBorder(status.tint.opacity(0.55), lineWidth: 1)
+                if status == .scanning && !reduceMotion {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(status.tint)
+                        .offset(x: 42)
+                }
+                Image(systemName: status.icon)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(status.tint)
+            }
+            .frame(width: 50, height: 50)
+            Text(status.label)
+                .font(.caption2)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
         }
-        .buttonStyle(.plain)
-        .modifier(GlassTile())
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private func tile(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 7) {
-                Image(systemName: icon).font(.system(size: 17))
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 15))
                 Text(title).font(.caption2)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 64)
+            .frame(height: 57)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .modifier(GlassTile())
+    }
+}
+
+private extension FaceStatus {
+    var tint: Color {
+        switch self {
+        case .scanning: .cyan
+        case .detected: .green
+        default: .white
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .scanning: "viewfinder"
+        case .detected: "checkmark"
+        default: "camera"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .scanning: "Inquadra il viso"
+        case .detected: "Volto rilevato"
+        case .noFace: "Nessun volto centrato. Riprova."
+        case .permissionDenied: "Consenti la fotocamera nelle impostazioni."
+        case .unavailable: "Fotocamera non disponibile."
+        case .interrupted: "Scansione interrotta."
+        }
     }
 }
 

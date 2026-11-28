@@ -1,17 +1,22 @@
 import AVFoundation
 import Vision
 
+enum FaceStatus: Equatable {
+    case scanning, detected, noFace, permissionDenied, unavailable, interrupted
+}
+
 final class FaceScan: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let queue = DispatchQueue(label: "DynamicNotch.camera", qos: .userInitiated)
     private let request = VNDetectFaceRectanglesRequest()
     private var session: AVCaptureSession?
-    private var completion: ((String) -> Void)?
+    private var completion: ((FaceStatus) -> Void)?
     private var lastFrame: TimeInterval = 0
+    private var centeredFrames = 0
 
-    func scan(completion: @escaping (String) -> Void) {
+    func scan(completion: @escaping (FaceStatus) -> Void) {
         AVCaptureDevice.requestAccess(for: .video) { allowed in
             guard allowed else {
-                completion("Consenti la fotocamera in Impostazioni di Sistema.")
+                completion(.permissionDenied)
                 return
             }
             self.queue.async {
@@ -20,11 +25,11 @@ final class FaceScan: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         }
     }
 
-    private func start(completion: @escaping (String) -> Void) {
+    private func start(completion: @escaping (FaceStatus) -> Void) {
         guard session == nil,
               let camera = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: camera) else {
-            completion("Fotocamera non disponibile.")
+            completion(.unavailable)
             return
         }
         let session = AVCaptureSession()
@@ -34,7 +39,7 @@ final class FaceScan: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
         guard session.canAddInput(input), session.canAddOutput(output) else {
-            completion("Impossibile avviare la fotocamera.")
+            completion(.unavailable)
             return
         }
         session.addInput(input)
@@ -43,10 +48,11 @@ final class FaceScan: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         self.session = session
         self.completion = completion
         lastFrame = 0
+        centeredFrames = 0
         session.startRunning()
         queue.asyncAfter(deadline: .now() + 3) { [weak self, weak session] in
             guard let self, let session, self.session === session else { return }
-            self.finish("Nessun volto rilevato.")
+            self.finish(.noFace)
         }
     }
 
@@ -58,19 +64,25 @@ final class FaceScan: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         lastFrame = now
         do {
             try VNImageRequestHandler(cvPixelBuffer: pixels).perform([request])
-            if request.results?.isEmpty == false {
-                finish("Volto rilevato. Fotocamera spenta.")
+            let faces = request.results ?? []
+            let centeredFace = faces.count == 1 && faces.contains { face in
+                let bounds = face.boundingBox
+                return abs(bounds.midX - 0.5) <= 0.23
+                    && abs(bounds.midY - 0.5) <= 0.25
+                    && bounds.width >= 0.15
             }
+            centeredFrames = centeredFace ? centeredFrames + 1 : 0
+            if centeredFrames >= 3 { finish(.detected) }
         } catch {
-            finish("Scansione interrotta.")
+            finish(.interrupted)
         }
     }
 
-    private func finish(_ message: String) {
+    private func finish(_ status: FaceStatus) {
         let callback = completion
         completion = nil
         session?.stopRunning()
         session = nil
-        callback?(message)
+        callback?(status)
     }
 }

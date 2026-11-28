@@ -1,8 +1,8 @@
 # Dynamic Notch
 
-Prototipo macOS in SwiftUI e AppKit per il MacBook Pro con notch. Il pannello si espande sotto la tacca e ospita un timer focus da 25 minuti, accessi a Download, Documenti e Calcolatrice, verifica dell’identità tramite macOS e scansione facciale su richiesta.
+Prototipo macOS in SwiftUI e AppKit per il MacBook Pro con notch. Il pannello si espande sotto la tacca al passaggio del puntatore e si richiude all’uscita e ospita un timer focus da 25 minuti, accessi a Download, Documenti e Calcolatrice, verifica dell’identità tramite macOS e scansione facciale su richiesta.
 
-La scansione usa Vision in locale per rilevare la presenza di un volto. La fotocamera si spegne al primo risultato o allo scadere della finestra di scansione. Le immagini non vengono salvate. Il pulsante Verifica usa l’autenticazione di macOS con i metodi disponibili sul dispositivo. Al risveglio dallo standby, macOS gestisce lo sblocco tramite Touch ID, Apple Watch compatibile o password. La fotocamera parte solo quando si seleziona Volto nella sessione utente.
+La scansione usa Vision in locale per rilevare un singolo volto centrato per più fotogrammi consecutivi. La notch mostra un indicatore di scansione e il risultato nella stessa superficie. La fotocamera si spegne al primo risultato o allo scadere della finestra di scansione. Le immagini non vengono salvate. Il pulsante Verifica usa l’autenticazione di macOS con i metodi disponibili sul dispositivo. Al risveglio dallo standby, macOS gestisce lo sblocco tramite Touch ID, Apple Watch compatibile o password. La fotocamera parte solo quando si seleziona Volto nella sessione utente.
 
 ## Avvio da sorgente
 
