@@ -1,5 +1,6 @@
 import AppKit
 import LocalAuthentication
+import QuartzCore
 import SwiftUI
 
 @main
@@ -19,6 +20,8 @@ struct DynamicNotchApp: App {
 @MainActor
 final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var expanded = false
+    @Published private(set) var cameraInset: CGFloat = 0
+    @Published private(set) var compactWidth: CGFloat = 170
     @Published private(set) var deadline: Date?
     @Published private(set) var scanning = false
     @Published private(set) var authenticating = false
@@ -37,7 +40,9 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         panel.hasShadow = false
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: NotchView(model: self))
+        let hostingView = NSHostingView(rootView: NotchView(model: self))
+        hostingView.sizingOptions = []
+        panel.contentView = hostingView
         self.panel = panel
         position()
         panel.orderFrontRegardless()
@@ -59,12 +64,8 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func toggleExpanded() {
-        if expanded {
-            collapse()
-        } else {
-            expanded = true
-            position()
-        }
+        expanded.toggle()
+        position(animated: true)
     }
 
     private func collapse() {
@@ -72,7 +73,7 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         position()
     }
 
-    private func position() {
+    private func position(animated: Bool = false) {
         guard let panel,
               let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 })
                 ?? NSScreen.main else { return }
@@ -81,12 +82,25 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let right = screen.auxiliaryTopRightArea?.minX
         let center = left.flatMap { x in right.map { (x + $0) / 2 } } ?? screen.frame.midX
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
-        let width = expanded ? max(348, notchWidth) : max(140, notchWidth)
-        let height: CGFloat = expanded ? 216 : 26
-        let top = screen.frame.maxY - max(screen.safeAreaInsets.top,
-                                           screen.frame.maxY - screen.visibleFrame.maxY)
-        panel.setFrame(NSRect(x: center - width / 2, y: top - height,
-                              width: width, height: height), display: true)
+        let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
+        let compactWidth = max(140, notchWidth)
+        let width = min(screen.frame.width, expanded ? max(348, compactWidth) : compactWidth)
+        let height = inset + (expanded ? 174 : 26)
+        // Il margine superiore resta fisso durante l'intera animazione.
+        let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
+        let frame = NSRect(x: center - width / 2, y: top - height, width: width, height: height)
+        self.cameraInset = inset
+        self.compactWidth = compactWidth
+
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            panel.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = expanded ? 0.28 : 0.23
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            panel.animator().setFrame(frame, display: true)
+        }
     }
 
     func toggleTimer() {
@@ -159,6 +173,7 @@ struct NotchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Color.clear.frame(height: model.cameraInset)
             Button {
                 model.toggleExpanded()
             } label: {
@@ -201,10 +216,13 @@ struct NotchView: View {
             }
         }
         .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
-            RoundedRectangle(cornerRadius: model.expanded ? 22 : 11)
-                .fill(.black.opacity(model.expanded ? 0.82 : 1))
+            NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth)
+                .fill(.black)
         }
+        .clipShape(NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth))
+        .ignoresSafeArea()
         .preferredColorScheme(.dark)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: model.expanded)
     }
@@ -221,6 +239,45 @@ struct NotchView: View {
         }
         .buttonStyle(.plain)
         .modifier(GlassTile())
+    }
+}
+
+private struct NotchSilhouette: Shape {
+    let cameraInset: CGFloat
+    let compactWidth: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        guard cameraInset > 0 else {
+            return UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16)
+                .path(in: rect)
+        }
+
+        let stemHalfWidth = min(rect.width, compactWidth) / 2
+        let stemLeft = rect.midX - stemHalfWidth
+        let stemRight = rect.midX + stemHalfWidth
+        let shoulderY = rect.minY + cameraInset
+        let bottomRadius = min(18, max(0, rect.maxY - shoulderY) / 2)
+        let right = rect.maxX
+        let left = rect.minX
+        let bottom = rect.maxY
+
+        return Path { path in
+            path.move(to: CGPoint(x: stemLeft, y: rect.minY))
+            path.addLine(to: CGPoint(x: stemRight, y: rect.minY))
+            path.addLine(to: CGPoint(x: stemRight, y: shoulderY))
+            path.addQuadCurve(to: CGPoint(x: right, y: shoulderY + 12),
+                              control: CGPoint(x: right, y: shoulderY))
+            path.addLine(to: CGPoint(x: right, y: bottom - bottomRadius))
+            path.addQuadCurve(to: CGPoint(x: right - bottomRadius, y: bottom),
+                              control: CGPoint(x: right, y: bottom))
+            path.addLine(to: CGPoint(x: left + bottomRadius, y: bottom))
+            path.addQuadCurve(to: CGPoint(x: left, y: bottom - bottomRadius),
+                              control: CGPoint(x: left, y: bottom))
+            path.addLine(to: CGPoint(x: left, y: shoulderY + 12))
+            path.addQuadCurve(to: CGPoint(x: stemLeft, y: shoulderY),
+                              control: CGPoint(x: left, y: shoulderY))
+            path.closeSubpath()
+        }
     }
 }
 
