@@ -13,7 +13,7 @@ Con Xcode 26 selezionato e macOS compatibile con quella versione di Xcode:
 open "dist/Dynamic Notch.app"
 ```
 
-L'app compilata ha come requisito minimo macOS 14. Su macOS 26 i pulsanti usano Liquid Glass. Sulle versioni precedenti usano il materiale translucido di SwiftUI. Dalla barra dei menu si può usare il display con tacca, selezionare quello principale, nascondere il pannello o uscire. Su un display senza tacca il pannello si apre sotto la barra dei menu.
+L'app compilata ha come requisito minimo macOS 14. Su macOS 26 l’intera capsula usa Liquid Glass nativo. In modalità compatta gli indicatori sono ai lati della fotocamera. Sulle versioni precedenti usano il materiale translucido di SwiftUI. Dalla barra dei menu si può usare il display con tacca, selezionare quello principale, nascondere il pannello o uscire. Su un display senza tacca il pannello si apre sotto la barra dei menu.
 
 ## Verifica sul MacBook Pro 16″ M1 Pro
 

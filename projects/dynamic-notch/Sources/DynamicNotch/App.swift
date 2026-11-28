@@ -36,7 +36,7 @@ enum PanelPlacement: String {
 final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
     @Published private(set) var expanded = false
     @Published private(set) var cameraInset: CGFloat = 0
-    @Published private(set) var compactWidth: CGFloat = 170
+    @Published private(set) var hardwareWidth: CGFloat = 0
     @Published private(set) var deadline: Date?
     @Published private(set) var faceStatus: FaceStatus?
     var scanning: Bool { faceStatus == .scanning }
@@ -138,14 +138,14 @@ final class NotchController: NSObject, NSApplicationDelegate, ObservableObject {
         let center = left.flatMap { x in right.map { (x + $0) / 2 } } ?? screen.frame.midX
         let notchWidth = left.flatMap { x in right.map { $0 - x } } ?? 170
         let inset = left != nil && right != nil ? screen.safeAreaInsets.top : 0
-        let compactWidth = max(140, notchWidth)
-        let width = min(screen.frame.width, expanded ? max(298, compactWidth) : compactWidth)
-        let height = inset + (expanded ? 119 : 18)
+        let compactWidth = inset > 0 ? notchWidth + 86 : 122
+        let width = min(screen.frame.width, expanded ? max(318, compactWidth) : compactWidth)
+        let height = expanded ? inset + 108 : max(30, inset + 9)
         // Il margine superiore resta fisso durante l'intera animazione.
         let top = inset > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
         let frame = NSRect(x: center - width / 2, y: top - height, width: width, height: height)
         self.cameraInset = inset
-        self.compactWidth = compactWidth
+        self.hardwareWidth = inset > 0 ? notchWidth : 0
 
         guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             panel.setFrame(frame, display: true)
@@ -250,20 +250,31 @@ struct NotchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            Color.clear.frame(height: model.cameraInset)
+        let silhouette = RoundedRectangle(cornerRadius: 23, style: .continuous)
+        return VStack(spacing: 0) {
             Button(action: model.toggleExpanded) {
-                Group {
-                    if let deadline = model.deadline {
-                        Text(timerInterval: min(Date(), deadline)...deadline, countsDown: true)
-                            .monospacedDigit()
-                            .font(.caption2)
-                    } else {
-                        Capsule().fill(.white.opacity(0.48)).frame(width: 21, height: 2)
+                HStack(spacing: 0) {
+                    Image(systemName: model.deadline == nil ? "sparkle" : "timer")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(maxWidth: .infinity)
+                    Color.clear.frame(width: model.hardwareWidth)
+                    Group {
+                        if let deadline = model.deadline {
+                            Text(timerInterval: min(Date(), deadline)...deadline, countsDown: true)
+                                .monospacedDigit()
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        } else {
+                            Image(systemName: model.expanded ? "chevron.up" : "chevron.down")
+                        }
                     }
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 18)
+                .padding(.horizontal, 6)
+                .frame(height: max(30, model.cameraInset + 9))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -295,18 +306,15 @@ struct NotchView: View {
                     }
                 }
                 .padding(.horizontal, 11)
-                .padding(.top, 8)
+                .padding(.top, 3)
                 .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: -4)))
             }
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background {
-            LinearGradient(colors: [.black, Color(red: 0.055, green: 0.065, blue: 0.10)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .clipShape(NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth))
-        .contentShape(NotchSilhouette(cameraInset: model.cameraInset, compactWidth: model.compactWidth))
+        .clipShape(silhouette)
+        .modifier(IslandGlass(shape: silhouette))
+        .contentShape(silhouette)
         .onHover(perform: model.pointerChanged)
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -347,8 +355,7 @@ struct NotchView: View {
             .frame(height: 57)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .modifier(GlassTile())
+        .buttonStyle(IslandControlStyle())
     }
 }
 
@@ -381,53 +388,29 @@ private extension FaceStatus {
     }
 }
 
-private struct NotchSilhouette: Shape {
-    let cameraInset: CGFloat
-    let compactWidth: CGFloat
+private struct IslandGlass: ViewModifier {
+    let shape: RoundedRectangle
 
-    func path(in rect: CGRect) -> Path {
-        guard cameraInset > 0 else {
-            return UnevenRoundedRectangle(bottomLeadingRadius: 16, bottomTrailingRadius: 16)
-                .path(in: rect)
-        }
-
-        let stemHalfWidth = min(rect.width, compactWidth) / 2
-        let stemLeft = rect.midX - stemHalfWidth
-        let stemRight = rect.midX + stemHalfWidth
-        let shoulderY = rect.minY + cameraInset
-        let bottomRadius = min(18, max(0, rect.maxY - shoulderY) / 2)
-        let right = rect.maxX
-        let left = rect.minX
-        let bottom = rect.maxY
-
-        return Path { path in
-            path.move(to: CGPoint(x: stemLeft, y: rect.minY))
-            path.addLine(to: CGPoint(x: stemRight, y: rect.minY))
-            path.addLine(to: CGPoint(x: stemRight, y: shoulderY))
-            path.addQuadCurve(to: CGPoint(x: right, y: shoulderY + 12),
-                              control: CGPoint(x: right, y: shoulderY))
-            path.addLine(to: CGPoint(x: right, y: bottom - bottomRadius))
-            path.addQuadCurve(to: CGPoint(x: right - bottomRadius, y: bottom),
-                              control: CGPoint(x: right, y: bottom))
-            path.addLine(to: CGPoint(x: left + bottomRadius, y: bottom))
-            path.addQuadCurve(to: CGPoint(x: left, y: bottom - bottomRadius),
-                              control: CGPoint(x: left, y: bottom))
-            path.addLine(to: CGPoint(x: left, y: shoulderY + 12))
-            path.addQuadCurve(to: CGPoint(x: stemLeft, y: shoulderY),
-                              control: CGPoint(x: left, y: shoulderY))
-            path.closeSubpath()
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.glassEffect(.regular.tint(.black.opacity(0.62)).interactive(), in: shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .background(.black.opacity(0.35), in: shape)
+                .overlay {
+                    shape.strokeBorder(.white.opacity(0.2)).allowsHitTesting(false)
+                }
         }
     }
 }
 
-private struct GlassTile: ViewModifier {
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 13)
-        if #available(macOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: shape)
-        } else {
-            content.background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.white.opacity(0.15)))
-        }
+private struct IslandControlStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                .white.opacity(configuration.isPressed ? 0.24 : 0.09),
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
     }
 }
