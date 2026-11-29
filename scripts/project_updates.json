@@ -6,6 +6,31 @@
       "date": "2026-11-29",
       "project": "glassring",
       "project_name": "GlassRing Studio",
+      "version": "v0.4.3 · Floating 3D Animation",
+      "type": "feature",
+      "title": {
+        "it": "GlassRing: apertura e chiusura cinematografica degli otto spicchi",
+        "en": "GlassRing: cinematic open and close transitions for eight radial lenses"
+      },
+      "changes": {
+        "it": [
+          "Le otto lenti dell'Action Ring fluttuante si espandono dal centro in sequenza con dissolvenza e profondità, mantenendo la dashboard separata.",
+          "L'uscita riproduce la sequenza inversa prima di nascondere l'overlay; durante l'ingresso le azioni non vengono eseguite accidentalmente.",
+          "Test e analisi Flutter superati, compreso un test che impedisce selezioni durante l'apertura. Animazione macOS ancora da verificare visivamente sul dispositivo."
+        ],
+        "en": [
+          "Eight floating Action Ring lenses now expand from the center in a staggered sequence with fades and depth, keeping the dashboard separate.",
+          "Closing reverses the animation before hiding the overlay; actions cannot fire accidentally during entrance.",
+          "Flutter analysis and tests passed, including an interaction regression test. On-device macOS animation still requires visual verification."
+        ]
+      },
+      "url": "https://github.com/GiovanniDelGaudio1994/ActionsRingLiquidGlass",
+      "evidence_url": "https://github.com/GiovanniDelGaudio1994/ActionsRingLiquidGlass/commit/1f23520a9ca938be58ca1e452a3fb0b9e31c26f0"
+    },
+    {
+      "date": "2026-11-29",
+      "project": "glassring",
+      "project_name": "GlassRing Studio",
       "version": "v0.4.2 · Dynamic Glass Effects",
       "type": "feature",
       "title": {
