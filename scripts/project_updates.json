@@ -3,6 +3,31 @@
   "description": "Bilingual release notes grounded in published project and website changes. Historical entries link to GitHub commits.",
   "entries": [
     {
+      "date": "2026-11-29",
+      "project": "glassring",
+      "project_name": "GlassRing Studio",
+      "version": "v0.4.1 · 3D Glass Interaction Pass",
+      "type": "feature",
+      "title": {
+        "it": "GlassRing: spicchi 3D Glass con hover, pressione e anteprima delle azioni",
+        "en": "GlassRing: interactive 3D Glass segments with hover, press and action preview"
+      },
+      "changes": {
+        "it": [
+          "Aggiunte animazioni Flutter agli otto settori del menu radiale: riflesso, rilievo su hover, compressione alla pressione e contorno luminoso dinamico.",
+          "Il centro del Ring mostra il nome dell'azione sorvolata; l'esecuzione richiede pressione e rilascio sullo stesso settore, evitando attivazioni accidentali nei vuoti o al centro.",
+          "Aggiunti test automatici per clic, hover e presenza degli otto spicchi. La resa grafica dell'overlay macOS deve ancora essere verificata sul dispositivo."
+        ],
+        "en": [
+          "Added Flutter interactions to all eight radial segments: reflective highlights, hover lift, press compression and dynamic illuminated outlines.",
+          "The ring center previews the hovered action; execution requires press and release on the same segment, preventing activation in gaps or the center.",
+          "Added automated tests for clicking, hovering and the eight segments. Visual rendering of the macOS overlay still needs on-device verification."
+        ]
+      },
+      "url": "https://github.com/GiovanniDelGaudio1994/ActionsRingLiquidGlass",
+      "evidence_url": "https://github.com/GiovanniDelGaudio1994/ActionsRingLiquidGlass/commit/21ce97de24b015c5137fa538327099e41fa38b9e"
+    },
+    {
       "date": "2026-11-16",
       "project": "portfolio",
       "project_name": "Portfolio",
