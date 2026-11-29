@@ -6,6 +6,31 @@
       "date": "2026-11-29",
       "project": "glassring",
       "project_name": "GlassRing Studio",
+      "version": "v0.4.2 · Dynamic Glass Effects",
+      "type": "feature",
+      "title": {
+        "it": "GlassRing: riflessi 3D dinamici che seguono il puntatore",
+        "en": "GlassRing: dynamic 3D glass reflections that follow the pointer"
+      },
+      "changes": {
+        "it": [
+          "Nuovo riflesso speculare per ciascuna lente del menu radiale, animato in Flutter e orientato alla posizione del puntatore.",
+          "Rilievo più profondo durante hover, animazioni più morbide delle etichette e centro del Ring, con riduzione del movimento secondo le preferenze di accessibilità.",
+          "Controlli automatici Flutter e test sul movimento ripetuto del mouse superati; effetto visivo dell'overlay v0.4.2 ancora da verificare sul Mac."
+        ],
+        "en": [
+          "Added a pointer-following specular reflection to each radial glass lens, animated directly in Flutter.",
+          "Increased hover depth and refined label/center transitions, respecting reduced-motion accessibility settings.",
+          "Flutter analysis and pointer-movement tests passed; the v0.4.2 macOS overlay still needs an on-device visual check."
+        ]
+      },
+      "url": "https://github.com/GiovanniDelGaudio1994/ActionsRingLiquidGlass",
+      "evidence_url": "https://github.com/GiovanniDelGaudio1994/ActionsRingLiquidGlass/commit/9d578b9d15ec5f45e566a959e2363a9760c0d19c"
+    },
+    {
+      "date": "2026-11-29",
+      "project": "glassring",
+      "project_name": "GlassRing Studio",
       "version": "v0.4.1 · 3D Glass Interaction Pass",
       "type": "feature",
       "title": {
